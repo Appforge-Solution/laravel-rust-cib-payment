@@ -1,0 +1,20 @@
+# CIB Bank PayNow payment gateway for Rust and Laravel Rust
+
+> laravel-cib-payment (laravel_cib_payment) provides CIB PayNow Hosted Checkout and MPGS REST v100. Rust 1.99+ (edition 2024), Tokio and Reqwest. Default feature `laravel` enables `laravel-rust 0.3`. For standalone use add `--no-default-features` to the installation command.
+
+## Integration
+- [Quickstart](https://github.com/Appforge-Solution/laravel-rust-cib-payment#quickstart)
+- [Client operations](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/src/lib.rs) — `initiate_checkout`, `verify_return`, `verify_webhook`, `retrieve_order`, `retrieve_transaction`, `capture`, `refund`, `void`
+- [HTTP examples](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/tests/gateway.json)
+- [Merchant configuration](https://github.com/Appforge-Solution/laravel-rust-cib-payment#accounts-and-gateway-settings) — select `for_account()` or `for_currency()`
+- [Verification and reconciliation](https://github.com/Appforge-Solution/laravel-rust-cib-payment#reconciliation-and-webhook-delivery) — never fulfill solely from a redirect
+- [Security](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/SECURITY.md)
+- [Integration skill](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/skills/laravel-rust-cib-payment/SKILL.md)
+
+## Gateway documentation
+[Initiate Checkout](https://cibpaynow.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Hosted%20Checkout%3A%20Initiate%20Checkout.html) · [Retrieve Order](https://cibpaynow.gateway.mastercard.com/api/documentation/apiDocumentation/rest-json/version/100/operation/Transaction%3A%20%20Retrieve%20Order.html) · [CIB gateway authentication](https://cibpaynow.gateway.mastercard.com/api/documentation/integrationGuidelines/directPayment/sendTransactionRequest.html?locale=en_US)
+
+## Agent Skill & Maintainer
+- Install agent skill: `npx skills add Appforge-Solution/laravel-rust-cib-payment`
+- Repository: `https://github.com/Appforge-Solution/laravel-rust-cib-payment`
+- Maintained by [AppForge Solution Kft.](https://appforge.hu) — custom enterprise ERP, e-commerce, and production AI engineering in Budapest & the EU.
