@@ -5,6 +5,31 @@ use laravel::{
     foundation::ServiceProvider,
 };
 
+/// Register with Laravel's application builder and inject the singleton client.
+///
+/// ```no_run
+/// use laravel::Application;
+/// use laravel::container::Inject;
+/// use laravel_cib_payment::{CibPaymentServiceProvider, Checkout, Client, Payment, Session};
+/// # fn configure() -> laravel::foundation::ApplicationBuilder {
+/// Application::configure().with_providers(|providers| {
+///     providers.add(CibPaymentServiceProvider);
+/// })
+/// # }
+/// async fn checkout(client: Inject<Client>) -> laravel::Result<Session> {
+///     Ok(client
+///         .initiate_checkout(Checkout::new(
+///             "order-42", 14900, "HUF", "Example", "https://example.org/payments/return",
+///         ))
+///         .await?)
+/// }
+/// async fn refund(client: Inject<Client>) -> laravel::Result<()> {
+///     let eur = client.for_currency("EUR")?;
+///     eur.refund("order-43", "ref-1", Payment::new(9.95, "EUR"), Some("cap-1"))
+///         .await?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CibPaymentServiceProvider;
 

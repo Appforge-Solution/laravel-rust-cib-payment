@@ -1,9 +1,32 @@
 //! CIB Bank PayNow Hosted Checkout and Mastercard Gateway REST payments.
-//! All amounts use major-unit decimal strings. Reconcile orders before fulfillment.
+//!
+//! Amounts are plain major-unit numbers (`14900` HUF, `19.95` EUR) converted into
+//! an exact [`Amount`]. Reconcile orders before fulfillment.
+//!
+//! ```no_run
+//! use laravel_cib_payment::{Account, Checkout, Client, Config, Payment};
+//!
+//! # async fn run() -> Result<(), laravel_cib_payment::Error> {
+//! let client = Client::new(Config {
+//!     default: Account::new("TESTMERCHANT", "api-password", ""),
+//!     ..Config::default()
+//! })?;
+//! let session = client
+//!     .initiate_checkout(Checkout::new(
+//!         "order-42", 14900, "HUF", "Example", "https://example.org/payments/return",
+//!     ))
+//!     .await?;
+//! client
+//!     .refund("order-42", "ref-1", Payment::new(19.95, "EUR").with_reference("return-42"), Some("cap-1"))
+//!     .await?;
+//! # Ok(()) }
+//! ```
+mod amount;
 mod config;
 mod model;
 #[cfg(feature = "laravel")]
 mod provider;
+pub use amount::Amount;
 use base64::{Engine, engine::general_purpose::STANDARD};
 pub use config::*;
 pub use model::*;
@@ -46,27 +69,22 @@ fn supported(code: &str) -> bool {
     matches!(code, "HUF" | "EUR" | "USD")
 }
 
-/// Produce a canonical positive decimal amount without floating point conversion.
-pub fn format_amount(value: &str, currency: &str) -> Result<String, Error> {
-    let (whole, frac) = value.split_once('.').unwrap_or((value, "00"));
-    if !supported(currency)
-        || whole.is_empty()
-        || !(1..=2).contains(&frac.len())
-        || !whole
-            .bytes()
-            .chain(frac.bytes())
-            .all(|b| b.is_ascii_digit())
-    {
-        return Err(Error::Invalid);
-    }
-    let whole = whole.parse::<u64>().map_err(|_| Error::Invalid)?;
-    let frac = format!("{frac:0<2}");
-    if whole == 0 && frac == "00" {
-        return Err(Error::Invalid);
-    }
+/// Format a positive major-unit amount as the canonical MPGS decimal string.
+///
+/// HUF accepts whole forints up to 1e12 (`"14900"`). EUR and USD accept at most two
+/// decimals below 1e11 (`"12.30"`). See [`Amount`] for the accepted inputs.
+pub fn format_amount(amount: impl Into<Amount>, currency: &str) -> Result<String, Error> {
+    let decimals = match currency {
+        "HUF" => 0,
+        "EUR" | "USD" => 2,
+        _ => return Err(Error::Invalid),
+    };
+    let units = amount.into().minor_units(decimals).ok_or(Error::Invalid)?;
     match currency {
-        "HUF" if frac == "00" && whole <= 1_000_000_000_000 => Ok(whole.to_string()),
-        "EUR" | "USD" if whole < 100_000_000_000 => Ok(format!("{whole}.{frac}")),
+        "HUF" if (1..=1_000_000_000_000).contains(&units) => Ok(units.to_string()),
+        "EUR" | "USD" if (1..10_000_000_000_000).contains(&units) => {
+            Ok(format!("{}.{:02}", units / 100, units % 100))
+        }
         _ => Err(Error::Invalid),
     }
 }

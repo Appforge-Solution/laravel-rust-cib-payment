@@ -3,7 +3,8 @@
 > laravel-cib-payment (laravel_cib_payment) provides CIB PayNow Hosted Checkout and MPGS REST v100. Rust 1.99+ (edition 2024), Tokio and Reqwest. Default feature `laravel` enables `laravel-rust 0.3`. For standalone use add `--no-default-features` to the installation command.
 
 ## Integration
-- [Quickstart](https://github.com/Appforge-Solution/laravel-rust-cib-payment#quickstart)
+- [Quickstart](https://github.com/Appforge-Solution/laravel-rust-cib-payment#quickstart) — Laravel for Rust first: `providers.add(CibPaymentServiceProvider)`, then `Inject<Client>`; standalone `Client::new(Config { .. })` with `--no-default-features`
+- Amounts — plain numbers in major units via `Amount` (`From` every integer type and `f64`): `Checkout::new("order-42", 14900, "HUF", "Example", return_url)`, `Payment::new(19.95, "EUR").with_reference("return-42")`, `format_amount(12.3, "EUR")` → `"12.30"`. NaN, infinities, zero, negatives, fractional HUF and `1.001` return `Error::Invalid`
 - [Client operations](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/src/lib.rs) — `initiate_checkout`, `verify_return`, `verify_webhook`, `retrieve_order`, `retrieve_transaction`, `capture`, `refund`, `void`
 - [HTTP examples](https://github.com/Appforge-Solution/laravel-rust-cib-payment/blob/main/tests/gateway.json)
 - [Merchant configuration](https://github.com/Appforge-Solution/laravel-rust-cib-payment#accounts-and-gateway-settings) — select `for_account()` or `for_currency()`

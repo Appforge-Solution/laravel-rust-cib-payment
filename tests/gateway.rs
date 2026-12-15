@@ -89,11 +89,6 @@ async fn gateway_contract() {
     assert!(!format!("{c:?}").contains(SECRET) && !format!("{c:?}").contains("fixture-password"));
     let session = c
         .initiate_checkout(Checkout {
-            order_id: "A/B",
-            amount: "12.3",
-            currency: "EUR",
-            merchant_name: "Example",
-            return_url: "https://example.org/return",
             operation: Operation::Authorize,
             merchant_url: Some("https://example.org"),
             cancel_url: Some("https://example.org/cancel"),
@@ -101,6 +96,7 @@ async fn gateway_contract() {
             locale: Some("hu_HU"),
             description: Some("Order"),
             reference: Some("r"),
+            ..Checkout::new("A/B", 12.3, "EUR", "Example", "https://example.org/return")
         })
         .await
         .unwrap();
@@ -127,15 +123,9 @@ async fn gateway_contract() {
             .as_deref(),
         Some("APPROVED")
     );
-    let payment = || Payment {
-        amount: "10",
-        currency: "EUR",
-        reference: Some("r"),
-    };
-    c.capture("A/B", "t/2", payment()).await.unwrap();
-    c.refund("A/B", "t/3", payment(), Some("t/2"))
-        .await
-        .unwrap();
+    let payment = Payment::new(10, "EUR").with_reference("r");
+    c.capture("A/B", "t/2", payment).await.unwrap();
+    c.refund("A/B", "t/3", payment, Some("t/2")).await.unwrap();
     c.void("A/B", "t/4", "t/2").await.unwrap();
     let Error::Gateway {
         status,
@@ -162,14 +152,13 @@ async fn gateway_contract() {
     ));
     assert!(matches!(c.retrieve_order("..").await, Err(Error::Invalid)));
     let purchase = c
-        .initiate_checkout(Checkout {
-            order_id: "B",
-            amount: "14900.00",
-            currency: "HUF",
-            merchant_name: "Example",
-            return_url: "https://example.org/return",
-            ..Default::default()
-        })
+        .initiate_checkout(Checkout::new(
+            "B",
+            14900,
+            "HUF",
+            "Example",
+            "https://example.org/return",
+        ))
         .await
         .unwrap();
     assert_eq!(purchase.session_id, "HUF-SESSION");
@@ -218,19 +207,77 @@ fn verification() {
 }
 #[test]
 fn amounts() {
-    for s in [
-        "0",
-        "-1",
-        "1.1",
-        "1e3",
-        "1,5",
-        " 1",
-        "1.",
-        "1.000",
-        "1000000000001",
-    ] {
-        assert!(format_amount(s, "HUF").is_err())
+    let invalid: [(Amount, &str); 19] = [
+        (0.into(), "HUF"),
+        ((-1).into(), "HUF"),
+        (1.1.into(), "HUF"),
+        (14900.5.into(), "HUF"),
+        (1_000_000_000_001_i64.into(), "HUF"),
+        (f64::NAN.into(), "HUF"),
+        (f64::INFINITY.into(), "EUR"),
+        (f64::NEG_INFINITY.into(), "USD"),
+        ((-0.0).into(), "EUR"),
+        (0.into(), "EUR"),
+        ((-0.01).into(), "EUR"),
+        (1.001.into(), "EUR"),
+        (0.005.into(), "USD"),
+        (1.005.into(), "USD"),
+        (100_000_000_000_i64.into(), "EUR"),
+        (100_000_000_000.0.into(), "EUR"),
+        (u64::MAX.into(), "EUR"),
+        (10.into(), "GBP"),
+        (10.into(), "huf"),
+    ];
+    for (amount, currency) in invalid {
+        assert!(
+            matches!(format_amount(amount, currency), Err(Error::Invalid)),
+            "{amount:?} {currency}"
+        );
     }
-    assert_eq!(format_amount("001.00", "HUF").unwrap(), "1");
-    assert_eq!(format_amount("0.1", "USD").unwrap(), "0.10");
+    let valid: [(Amount, &str, &str); 13] = [
+        (14900.into(), "HUF", "14900"),
+        (14900.0.into(), "HUF", "14900"),
+        (1_u8.into(), "HUF", "1"),
+        (1_000_000_000_000_u64.into(), "HUF", "1000000000000"),
+        (19.95.into(), "EUR", "19.95"),
+        (12.3.into(), "EUR", "12.30"),
+        (12.70.into(), "EUR", "12.70"),
+        (10.into(), "EUR", "10.00"),
+        (0.1.into(), "USD", "0.10"),
+        (0.01.into(), "USD", "0.01"),
+        ((0.1 + 0.2).into(), "EUR", "0.30"),
+        ((3.0 * 6.65).into(), "EUR", "19.95"),
+        (99_999_999_999.99.into(), "EUR", "99999999999.99"),
+    ];
+    for (amount, currency, want) in valid {
+        assert_eq!(format_amount(amount, currency).unwrap(), want);
+    }
+    assert_eq!(format_amount(14900, "HUF").unwrap(), "14900");
+    assert_eq!(format_amount(9.95, "EUR").unwrap(), "9.95");
+    assert_eq!(Amount::new(19.95), Amount::from(19.95));
+}
+
+#[tokio::test]
+async fn invalid_amounts_never_reach_the_gateway() {
+    // Nothing listens here: any request would surface as Error::Transport.
+    let c = Client::new(Config {
+        default: Account::new("TESTm", "fixture", SECRET),
+        base_url: "http://127.0.0.1:9".into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let checkout = Checkout::new("o", 1.001, "EUR", "Example", "https://example.org/r");
+    assert!(matches!(
+        c.initiate_checkout(checkout).await,
+        Err(Error::Invalid)
+    ));
+    assert!(matches!(
+        c.capture("o", "t", Payment::new(14900.5, "HUF")).await,
+        Err(Error::Invalid)
+    ));
+    assert!(matches!(
+        c.refund("o", "t", Payment::new(f64::NAN, "EUR"), None)
+            .await,
+        Err(Error::Invalid)
+    ));
 }

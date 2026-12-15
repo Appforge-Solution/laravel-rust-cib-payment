@@ -1,3 +1,4 @@
+use crate::Amount;
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 
@@ -8,10 +9,23 @@ pub enum Operation {
     Authorize,
 }
 
-#[derive(Default, Debug)]
+/// A Hosted Checkout request. Build it with [`Checkout::new`] and override optional
+/// fields with struct update syntax:
+///
+/// ```
+/// use laravel_cib_payment::{Checkout, Operation};
+///
+/// let authorize = Checkout {
+///     operation: Operation::Authorize,
+///     locale: Some("hu_HU"),
+///     ..Checkout::new("order-42", 19.95, "EUR", "Example", "https://example.org/payments/return")
+/// };
+/// assert_eq!(authorize.amount, 19.95.into());
+/// ```
+#[derive(Clone, Default, Debug)]
 pub struct Checkout<'a> {
     pub order_id: &'a str,
-    pub amount: &'a str,
+    pub amount: Amount,
     pub currency: &'a str,
     pub merchant_name: &'a str,
     pub return_url: &'a str,
@@ -24,11 +38,49 @@ pub struct Checkout<'a> {
     pub reference: Option<&'a str>,
 }
 
-#[derive(Debug)]
+impl<'a> Checkout<'a> {
+    /// Create a purchase for a major-unit amount such as `14900` HUF or `19.95` EUR.
+    pub fn new(
+        order_id: &'a str,
+        amount: impl Into<Amount>,
+        currency: &'a str,
+        merchant_name: &'a str,
+        return_url: &'a str,
+    ) -> Self {
+        Self {
+            order_id,
+            amount: amount.into(),
+            currency,
+            merchant_name,
+            return_url,
+            ..Self::default()
+        }
+    }
+}
+
+/// A capture or refund amount, e.g. `Payment::new(19.95, "EUR").with_reference("return-42")`.
+#[derive(Clone, Copy, Debug)]
 pub struct Payment<'a> {
-    pub amount: &'a str,
+    pub amount: Amount,
     pub currency: &'a str,
     pub reference: Option<&'a str>,
+}
+
+impl<'a> Payment<'a> {
+    /// Create a payment for a major-unit amount such as `14900` HUF or `9.95` EUR.
+    pub fn new(amount: impl Into<Amount>, currency: &'a str) -> Self {
+        Self {
+            amount: amount.into(),
+            currency,
+            reference: None,
+        }
+    }
+
+    /// Attach a merchant reference to the transaction.
+    pub fn with_reference(mut self, reference: &'a str) -> Self {
+        self.reference = Some(reference);
+        self
+    }
 }
 
 pub struct Session {

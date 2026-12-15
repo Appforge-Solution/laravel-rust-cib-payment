@@ -18,6 +18,35 @@ cargo add laravel-cib-payment
 
 Set `CIB_MERCHANT_ID` and `CIB_API_PASSWORD` in your server environment. For webhook verification set `CIB_WEBHOOK_SECRET` to the 32-character notification secret configured in Merchant Administration. Start with a CIB-issued `TEST` merchant.
 
+### Laravel for Rust
+
+Register `CibPaymentServiceProvider` with the application builder. It reads the environment above, validates it at boot and binds one shared `Client`. Inject it into handlers and jobs with `Inject<Client>`.
+
+```rust
+use laravel::{Application, container::Inject};
+use laravel_cib_payment::{CibPaymentServiceProvider, Checkout, Client, Session};
+
+let app = Application::configure()
+    .with_providers(|providers| {
+        providers.add(CibPaymentServiceProvider);
+    })
+    .create();
+
+async fn checkout(client: Inject<Client>) -> laravel::Result<Session> {
+    Ok(client
+        .initiate_checkout(Checkout::new(
+            "order-42", 14900, "HUF", "Example", "https://example.org/payments/return",
+        ))
+        .await?)
+}
+```
+
+Use the application's `Config` section for programmatic overrides.
+
+### Standalone Rust
+
+Disable the default feature with `cargo add laravel-cib-payment --no-default-features`, then construct the client once and reuse it.
+
 ```rust
 use laravel_cib_payment::{Account, Checkout, Client, Config, Error, Session};
 
@@ -31,13 +60,17 @@ async fn start() -> Result<Session, Error> {
         ),
         ..Config::default()
     })?;
-    client.initiate_checkout(Checkout {
-        order_id: "order-42", amount: "14900", currency: "HUF",
-        merchant_name: "Example", return_url: "https://example.org/payments/return",
-        ..Checkout::default()
-    }).await
+    client.initiate_checkout(Checkout::new(
+        "order-42", 19.95, "EUR", "Example", "https://example.org/payments/return",
+    )).await
 }
 ```
+
+### Amounts
+
+Pass plain numbers in major units: `14900` for HUF, `19.95` for EUR or USD. Every integer type and `f64` convert into `laravel_cib_payment::Amount`, so `Checkout::new(...)`, `Payment::new(...)` and `format_amount(...)` take literals directly. The SDK sends an exact decimal string (`"14900"`, `"19.95"`, `"12.30"`) and returns `Error::Invalid` for `NaN`, infinities, zero, negatives, fractional forints such as `14900.5` and excess precision such as `1.001`, before any request is made. Override optional fields with struct update syntax: `Checkout { operation: Operation::Authorize, ..Checkout::new(...) }`.
+
+### Browser checkout
 
 Use a unique order ID for each payment attempt. Store the success indicator, order ID, account, currency and expected amount on the server. Pass the session ID to the browser using your framework's safe JSON encoder. Load the script from the SDK's checkout URL helper.
 
@@ -53,9 +86,7 @@ Use a unique order ID for each payment attempt. Store the success indicator, ord
 
 Call `openCheckout(id)` from your checkout action. Keep the success indicator and credentials out of page source.
 
-## Framework integration
-
-Register `laravel_cib_payment::CibPaymentServiceProvider` with `Application::configure().with_providers(|providers| { providers.add(CibPaymentServiceProvider); })`. Resolve the singleton through `Inject<Client>`. Use the application's `Config` section for programmatic overrides.
+### Returns and webhooks
 
 ```rust
 let eur = client.for_currency("EUR")?;
@@ -92,18 +123,21 @@ use laravel_cib_payment::Payment;
 
 let order = client.retrieve_order("order-42").await?;
 let tx = client.retrieve_transaction("order-42", "auth-1").await?;
-let capture = client.capture("order-42", "cap-1", Payment {
-    amount: "14900", currency: "HUF", reference: Some("invoice-42"),
-}).await?;
-let refund = client.refund("order-42", "ref-1", Payment {
-    amount: "900", currency: "HUF", reference: Some("return-42"),
-}, Some("cap-1")).await?;
+let capture = client
+    .capture("order-42", "cap-1", Payment::new(14900, "HUF").with_reference("invoice-42"))
+    .await?;
+let refund = client
+    .refund("order-42", "ref-1", Payment::new(900, "HUF").with_reference("return-42"), Some("cap-1"))
+    .await?;
+let eur_refund = eur
+    .refund("order-43", "ref-2", Payment::new(9.95, "EUR"), None)
+    .await?;
 let voided = client.void("order-42", "void-1", "auth-1").await?;
 ```
 
-Set `operation: Operation::Authorize` to authorize first. Pass `None` for gateway selection of the refund target. Match `Error::Gateway { status, cause, explanation, field, validation_type }`. Orders use `Option<Status>` with `Status::Unknown` for unrecognized values. Monetary fields are decimal strings.
+Set `operation: Operation::Authorize` to authorize first. Pass `None` for gateway selection of the refund target. Match `Error::Gateway { status, cause, explanation, field, validation_type }`. Orders use `Option<Status>` with `Status::Unknown` for unrecognized values. Response monetary fields are exact decimal strings; compare them with exact decimal arithmetic.
 
-Pass positive major-unit amounts as decimal strings. HUF uses whole forints. EUR and USD use two decimal places. Scientific notation, negative values and excess precision are rejected. Compare monetary values with exact decimal arithmetic.
+Request amounts are positive major units. HUF uses whole forints up to 1,000,000,000,000. EUR and USD allow at most two decimals.
 
 ## Reconciliation and webhook delivery
 
