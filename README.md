@@ -1,7 +1,9 @@
-# CIB Bank PayNow payment gateway for Rust and Laravel Rust
+# CIB Bank PayNow payment gateway for Rust and Laravel for Rust
 
 [![CI](https://github.com/Appforge-Solution/laravel-rust-cib-payment/actions/workflows/ci.yml/badge.svg)](https://github.com/Appforge-Solution/laravel-rust-cib-payment/actions/workflows/ci.yml)
-![Runtime](https://img.shields.io/badge/Rust-2024-934A20)
+[![crates.io](https://img.shields.io/crates/v/laravel-cib-payment.svg)](https://crates.io/crates/laravel-cib-payment)
+[![docs.rs](https://docs.rs/laravel-cib-payment/badge.svg)](https://docs.rs/laravel-cib-payment)
+[![Rust 1.99+](https://img.shields.io/badge/Rust-1.99%2B-b7410e)](Cargo.toml)
 [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Accept Hungarian online payments through CIB PayNow Hosted Checkout. This independent SDK uses Mastercard Payment Gateway Services (MPGS) REST v100 to initiate purchases or authorizations, retrieve orders and transactions, capture funds, refund payments and void eligible transactions. Card details stay on the hosted payment page.

@@ -1,12 +1,17 @@
 use crate::{Error, supported, valid_id};
 use std::{collections::BTreeMap, fmt};
 
+/// CIB PayNow gateway origin used by default.
 pub const DEFAULT_BASE_URL: &str = "https://cibpaynow.gateway.mastercard.com";
+/// Default Mastercard Gateway REST API version.
 pub const DEFAULT_VERSION: u32 = 100;
 
+/// Credentials and sandbox reporting settings for one merchant.
 #[derive(Clone, Default)]
 pub struct Account {
+    /// Merchant identifier used in the gateway path and HTTP authentication.
     pub merchant_id: String,
+    /// Marks the account as a sandbox for reporting only. Credentials select the actual profile.
     pub sandbox: bool,
     pub(crate) password: String,
     pub(crate) secret: String,
@@ -19,6 +24,7 @@ impl fmt::Debug for Account {
     }
 }
 impl Account {
+    /// Create an account. Pass an empty secret to disable webhook verification for this account.
     pub fn new(
         merchant_id: impl Into<String>,
         password: impl Into<String>,
@@ -40,12 +46,18 @@ impl Account {
     }
 }
 
+/// Merchant accounts, currency routing and REST endpoint settings.
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Account used until another merchant is selected.
     pub default: Account,
+    /// Additional merchants keyed by account name. The name `default` is reserved.
     pub accounts: BTreeMap<String, Account>,
+    /// Maps HUF, EUR or USD to account names, overriding the lowercase currency fallback.
     pub currency_accounts: BTreeMap<String, String>,
+    /// REST API version included in request paths.
     pub version: u32,
+    /// Gateway base URL for API requests and the checkout script. HTTP is allowed only on loopback.
     pub base_url: String,
 }
 

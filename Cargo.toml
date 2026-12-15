@@ -5,8 +5,10 @@ edition = "2024"
 rust-version = "1.99"
 description = "CIB Bank PayNow Hosted Checkout and Mastercard Gateway REST payments for Rust and Laravel."
 license = "MIT"
+readme = "README.md"
 repository = "https://github.com/Appforge-Solution/laravel-rust-cib-payment"
 homepage = "https://appforge.hu"
+documentation = "https://docs.rs/laravel-cib-payment"
 keywords = ["cib", "mpgs", "payments", "hungary", "laravel"]
 categories = ["api-bindings", "web-programming::http-client"]
 include = ["src/**", "tests/**", "Cargo.toml", "README.md", "LICENSE", "SECURITY.md", "llms.txt", "skills/**"]
@@ -20,13 +22,18 @@ laravel = ["dep:laravel-rust"]
 
 [dependencies]
 laravel-rust = { version = "0.3", default-features = false, optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 subtle = "2.6"
 thiserror = "2"
 percent-encoding = "2"
-base64 = "0.22"
+base64 = "0.23"
+webpki-roots = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+
+[package.metadata.docs.rs]
+all-features = true

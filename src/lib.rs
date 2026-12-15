@@ -21,6 +21,8 @@
 //!     .await?;
 //! # Ok(()) }
 //! ```
+#![warn(missing_docs)]
+
 mod amount;
 mod config;
 mod model;
@@ -39,25 +41,37 @@ use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use subtle::ConstantTimeEq;
 
+/// Errors from client configuration, gateway operations and webhook verification.
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The configuration or request failed local validation.
     #[error("invalid CIB configuration or payment parameters")]
     Invalid,
+    /// The selected account or currency has no configured merchant.
     #[error("unknown CIB account")]
     UnknownAccount,
+    /// The gateway response was malformed, oversized or inconsistent with the request.
     #[error("invalid gateway response")]
     Response,
+    /// The notification failed authentication or payload validation.
     #[error("invalid webhook")]
     Webhook,
+    /// The HTTP client failed. Reconcile the transaction before retrying a write.
     #[error("gateway transport failure, reconcile before retrying")]
     Transport,
+    /// The gateway returned an HTTP or API error.
     #[error("gateway HTTP {status} {cause} {explanation}")]
     Gateway {
+        /// HTTP response status.
         status: u16,
+        /// Gateway error category.
         cause: String,
+        /// Gateway description of the failure.
         explanation: String,
+        /// Request field associated with the error, if supplied.
         field: String,
+        /// Validation rule reported by the gateway, if supplied.
         validation_type: String,
     },
 }
@@ -94,6 +108,7 @@ pub fn verify_return(stored: &str, result_indicator: &str) -> bool {
     !stored.is_empty() && bool::from(stored.as_bytes().ct_eq(result_indicator.as_bytes()))
 }
 
+/// Merchant-scoped PayNow client. Clones share an HTTP connection pool.
 #[derive(Clone, Debug)]
 pub struct Client {
     config: Arc<Config>,
@@ -102,10 +117,26 @@ pub struct Client {
 }
 impl Client {
     /// Validate merchant configuration and build a shared HTTP connection pool.
+    /// TLS uses bundled Mozilla roots and a client-local ring provider.
     pub fn new(mut config: Config) -> Result<Self, Error> {
         config.validate()?;
         config.base_url = config.base_url.trim_end_matches('/').to_owned();
+        let roots =
+            rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[allow(
+            deprecated,
+            reason = "Use Laravel for Rust's ring backend without changing the process-wide provider"
+        )]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut tls_config = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|_| Error::Transport)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        // reqwest leaves ALPN to the caller for preconfigured TLS.
+        tls_config.alpn_protocols = vec![b"http/1.1".to_vec()];
         let http = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls_config)
             .timeout(Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
